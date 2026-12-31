@@ -34,7 +34,7 @@ class Gui : public tsl::Gui {
         r->drawCircle(sx, sy, 20, true, dark);
 
         // Arrow showing where "up" on the stick points after the change
-        const float a = (j.solo ? turn : 0) * (j.left ? 1.5708f : -1.5708f);
+        const float a = (j.solo ? turn : 0) * (j.left ? -1.5708f : 1.5708f);
         for (int d = 0; d <= 34; d += 2)
             r->drawCircle(sx + int(std::sin(a) * d), sy - int(std::cos(a) * d), 2, true, white);
         r->drawCircle(sx + int(std::sin(a) * 36), sy - int(std::cos(a) * 36), 6, true, tsl::Color(15,13,2,15));
@@ -59,7 +59,7 @@ class Gui : public tsl::Gui {
             const int cx = x + w * (1 + 2 * (i % 2)) / 4, cy = y + 185 + (i / 2) * 215;
             joycon(r, cx, cy, pads[i]);
             r->drawString(!pads[i].solo ? "Pair: unchanged" : !on ? "Sideways: normal" :
-                          pads[i].left ? "Rotated right" : "Rotated left",
+                          pads[i].left ? "Rotated left" : "Rotated right",
                           false, cx - 70, cy + 105, 18, pads[i].solo && on ? green : grey);
         }
     }

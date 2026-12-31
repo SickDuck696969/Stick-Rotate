@@ -90,11 +90,11 @@ int main(int, char **) {
                 if (pads[i].solo && pads[i].id.id == c.id.id) keep = true;
             if (!keep) restore(c);
         }
-        // Fixed directions: left turns clockwise (right), right turns anticlockwise (left)
+        // Fixed directions: left turns anticlockwise (left), right turns clockwise (right)
         for (int i = 0; i < n; i++)
             if (pads[i].solo)
-                apply(pads[i].id, pads[i].left, pads[i].left ? HidcfgAnalogStickRotation_Clockwise90
-                                                             : HidcfgAnalogStickRotation_Anticlockwise90);
+                apply(pads[i].id, pads[i].left, pads[i].left ? HidcfgAnalogStickRotation_Anticlockwise90
+                                                             : HidcfgAnalogStickRotation_Clockwise90);
         svcSleepThread(250'000'000ULL);
     }
 }
