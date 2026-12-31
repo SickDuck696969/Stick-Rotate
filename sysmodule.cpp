@@ -17,7 +17,7 @@ void __appInit(void) {
             hosversionSet(MAKEHOSVERSION(fw.major, fw.minor, fw.micro) | BIT(31));
         setsysExit();
     }
-    if (R_FAILED(fsInitialize()) || R_FAILED(fsdevMountSdmc()) || R_FAILED(hidsysInitialize()) ||
+    if (R_FAILED(fsInitialize()) || R_FAILED(fsdevMountSdmc()) || R_FAILED(hidInitialize()) || R_FAILED(hidsysInitialize()) ||
         R_FAILED(pmdmntInitialize()) || R_FAILED(pminfoInitialize()) || R_FAILED(pdmqryInitialize()))
         diagAbortWithResult(2);
 }
@@ -73,20 +73,28 @@ static void apply(HidsysUniquePadId id, bool left, int dir) {
 }
 
 int main(int, char **) {
+    padConfigureInput(8, HidNpadStyleSet_NpadStandard);
     while (true) {
         u64 pid = 0, game = runningGame(&pid);
-        bool focused = game && inFocus(game);
-        if (focused) hidsysSetAllCustomButtonConfigEnabled(pid, true);
-        HidsysUniquePadId ids[8];
-        s32 n = 0;
-        if (R_FAILED(hidsysGetUniquePadIds(ids, 8, &n))) n = 0;
-        for (s32 i = 0; i < n; i++) {
-            HidsysUniquePadType type;
-            if (R_FAILED(hidsysGetUniquePadType(ids[i], &type))) continue;
-            if (type != HidsysUniquePadType_LeftController && type != HidsysUniquePadType_RightController) continue;
-            apply(ids[i], type == HidsysUniquePadType_LeftController,
-                  focused ? readSetting(game, type == HidsysUniquePadType_LeftController ? "L" : "R") : 0);
+        const bool active = game && isOn(game) && inFocus(game);
+        if (active) hidsysSetAllCustomButtonConfigEnabled(pid, true);
+
+        JoyCon pads[8];
+        const int n = active ? findJoyCons(pads, 8) : 0;
+
+        // Undo first: off, HOME Menu, game closed, disconnected or now used as a pair
+        for (auto &c : changed) {
+            if (!c.active) continue;
+            bool keep = false;
+            for (int i = 0; i < n; i++)
+                if (pads[i].solo && pads[i].id.id == c.id.id) keep = true;
+            if (!keep) restore(c);
         }
+        // Fixed directions: left turns clockwise (right), right turns anticlockwise (left)
+        for (int i = 0; i < n; i++)
+            if (pads[i].solo)
+                apply(pads[i].id, pads[i].left, pads[i].left ? HidcfgAnalogStickRotation_Clockwise90
+                                                             : HidcfgAnalogStickRotation_Anticlockwise90);
         svcSleepThread(250'000'000ULL);
     }
 }
