@@ -1,0 +1,32 @@
+name: Build Stick Rotate
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container: devkitpro/devkita64
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: |
+          export PATH=$DEVKITPRO/devkitA64/bin:$DEVKITPRO/tools/bin:$PATH
+          git clone https://github.com/WerWolv/libtesla lt
+          git -C lt checkout f766e9b607a05e9756843cbd62b3bfb98be1646c
+          curl -fsSL -o app.json https://raw.githubusercontent.com/HookedBehemoth/sys-tune/master/sys-tune/sys-tune.json
+          sed -i -e 's/4200000000000000/4200000000000052/g' -e 's/"sys-tune"/"stickrot"/' -e '/^\s*"tune"\s*$/d' app.json
+          CXX="aarch64-none-elf-g++ -march=armv8-a+crc+crypto -mtune=cortex-a57 -mtp=soft -fPIE -O2 -std=gnu++20 -fno-exceptions -D__SWITCH__ -I$DEVKITPRO/libnx/include"
+          LINK="-specs=$DEVKITPRO/libnx/switch.specs -L$DEVKITPRO/libnx/lib -lnx"
+          $CXX sysmodule.cpp -o sys.elf $LINK
+          $CXX -Ilt/include overlay.cpp -o ovl.elf $LINK
+          M=dist/atmosphere/contents/4200000000000052
+          mkdir -p exefs $M/flags dist/switch/.overlays
+          elf2nso sys.elf exefs/main
+          npdmtool app.json exefs/main.npdm
+          build_pfs0 exefs $M/exefs.nsp
+          touch $M/flags/boot2.flag
+          nacptool --create "Stick Rotate" "homebrew" "0.1" ovl.nacp
+          elf2nro ovl.elf dist/switch/.overlays/stickrot.ovl --nacp=ovl.nacp
+      - uses: actions/upload-artifact@v4
+        with:
+          name: stickrot
+          path: dist
+          include-hidden-files: true
