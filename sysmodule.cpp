@@ -82,12 +82,10 @@ int main(int, char **) {
         if (R_FAILED(hidsysGetUniquePadIds(ids, 8, &n))) n = 0;
         for (s32 i = 0; i < n; i++) {
             HidsysUniquePadType type;
-            HidsysUniquePadSerialNumber serial{};
-            if (R_FAILED(hidsysGetUniquePadType(ids[i], &type)) ||
-                R_FAILED(hidsysGetUniquePadSerialNumber(ids[i], &serial))) continue;
+            if (R_FAILED(hidsysGetUniquePadType(ids[i], &type))) continue;
             if (type != HidsysUniquePadType_LeftController && type != HidsysUniquePadType_RightController) continue;
             apply(ids[i], type == HidsysUniquePadType_LeftController,
-                  focused ? readSetting(game, serial.serial_number) : 0);
+                  focused ? readSetting(game, type == HidsysUniquePadType_LeftController ? "L" : "R") : 0);
         }
         svcSleepThread(250'000'000ULL);
     }

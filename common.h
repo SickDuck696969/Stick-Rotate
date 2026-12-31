@@ -4,7 +4,7 @@
 #include <cstring>
 #include <sys/stat.h>
 
-// One small file per game and per Joy-Con: 1 = clockwise, 2 = anticlockwise
+// One small file per game and side (L or R): 1 = clockwise, 2 = anticlockwise
 static void settingPath(char *out, size_t n, u64 game, const char *serial) {
     std::snprintf(out, n, "sdmc:/config/stickrot/%016lX_%.16s", game, serial);
 }
