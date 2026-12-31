@@ -40,36 +40,22 @@ static bool inFocus(u64 game) {
     return false;
 }
 
-struct Changed { HidsysUniquePadId id; bool left; int dir; HidcfgButtonConfigLeft l; HidcfgButtonConfigRight r; bool active; };
-static Changed changed[8];
-
-static void restore(Changed &c) {
-    if (c.left) hidsysSetHidButtonConfigLeft(c.id, &c.l);
-    else hidsysSetHidButtonConfigRight(c.id, &c.r);
-    c.active = false;
-}
-
-// Remembers the current mapping, then changes only the stick rotation
-static void apply(HidsysUniquePadId id, bool left, int dir) {
-    Changed *slot = nullptr;
-    for (auto &c : changed) {
-        if (c.active && c.id.id == id.id) { if (c.dir == dir) return; restore(c); }
-        if (!c.active && !slot) slot = &c;
-    }
-    if (!slot || !dir) return;
-    Changed c{id, left, dir, {}, {}, true};
+// Sets the stick rotation only if it differs. Nothing is remembered, so a failed
+// attempt (for example while a Joy-Con is reconnecting) is simply retried.
+static void setRotation(HidsysUniquePadId id, bool left, u32 want) {
     if (left) {
-        if (R_FAILED(hidsysGetHidButtonConfigLeft(id, &c.l)) || !c.l.hardware_button_left_sl) return;
-        auto cfg = c.l;
-        cfg.hardware_stick_l.rotation = dir;
-        if (R_FAILED(hidsysSetHidButtonConfigLeft(id, &cfg))) return;
+        HidcfgButtonConfigLeft c{};
+        if (R_FAILED(hidsysGetHidButtonConfigLeft(id, &c)) || !c.hardware_button_left_sl) return;
+        if (c.hardware_stick_l.rotation == want) return;
+        c.hardware_stick_l.rotation = want;
+        hidsysSetHidButtonConfigLeft(id, &c);
     } else {
-        if (R_FAILED(hidsysGetHidButtonConfigRight(id, &c.r)) || !c.r.hardware_button_right_sl) return;
-        auto cfg = c.r;
-        cfg.hardware_stick_r.rotation = dir;
-        if (R_FAILED(hidsysSetHidButtonConfigRight(id, &cfg))) return;
+        HidcfgButtonConfigRight c{};
+        if (R_FAILED(hidsysGetHidButtonConfigRight(id, &c)) || !c.hardware_button_right_sl) return;
+        if (c.hardware_stick_r.rotation == want) return;
+        c.hardware_stick_r.rotation = want;
+        hidsysSetHidButtonConfigRight(id, &c);
     }
-    *slot = c;
 }
 
 int main(int, char **) {
@@ -79,22 +65,24 @@ int main(int, char **) {
         const bool active = game && isOn(game) && inFocus(game);
         if (active) hidsysSetAllCustomButtonConfigEnabled(pid, true);
 
-        JoyCon pads[8];
-        const int n = active ? findJoyCons(pads, 8) : 0;
+        JoyCon solo[8];
+        const int n = active ? findJoyCons(solo, 8) : 0;
 
-        // Undo first: off, HOME Menu, game closed, disconnected or now used as a pair
-        for (auto &c : changed) {
-            if (!c.active) continue;
-            bool keep = false;
-            for (int i = 0; i < n; i++)
-                if (pads[i].solo && pads[i].id.id == c.id.id) keep = true;
-            if (!keep) restore(c);
+        // Check every Joy-Con the system knows, including ones attached to the console
+        HidsysUniquePadId ids[16];
+        s32 total = 0;
+        if (R_FAILED(hidsysGetUniquePadIds(ids, 16, &total))) total = 0;
+        for (s32 i = 0; i < total; i++) {
+            HidsysUniquePadType type;
+            if (R_FAILED(hidsysGetUniquePadType(ids[i], &type))) continue;
+            if (type != HidsysUniquePadType_LeftController && type != HidsysUniquePadType_RightController) continue;
+            const bool left = type == HidsysUniquePadType_LeftController;
+            u32 want = HidcfgAnalogStickRotation_None;
+            for (int j = 0; j < n; j++)
+                if (solo[j].solo && solo[j].id.id == ids[i].id)
+                    want = left ? HidcfgAnalogStickRotation_Anticlockwise90 : HidcfgAnalogStickRotation_Clockwise90;
+            setRotation(ids[i], left, want);
         }
-        // Fixed directions: left turns anticlockwise (left), right turns clockwise (right)
-        for (int i = 0; i < n; i++)
-            if (pads[i].solo)
-                apply(pads[i].id, pads[i].left, pads[i].left ? HidcfgAnalogStickRotation_Anticlockwise90
-                                                             : HidcfgAnalogStickRotation_Clockwise90);
         svcSleepThread(250'000'000ULL);
     }
 }
